@@ -1,0 +1,137 @@
+@model PurchaseRequestApprovalApp.Models.PurchaseRequest
+
+@{
+    Layout = "~/Views/Shared/_Layout.cshtml";
+}
+
+<h2>New Purchase Request</h2>
+
+<form asp-action="Create" method="post">
+    @Html.AntiForgeryToken()
+    <div asp-validation-summary="ModelOnly" class="text-danger"></div>
+    <div class="row g-3">
+        <div class="col-md-4">
+            <label class="form-label">Request Number</label>
+            <input asp-for="RequestNumber" class="form-control" />
+        </div>
+        <div class="col-md-4">
+            <label class="form-label">Requester</label>
+            <input asp-for="RequesterName" class="form-control" />
+            <span asp-validation-for="RequesterName" class="text-danger"></span>
+        </div>
+        <div class="col-md-4">
+            <label class="form-label">Vendor</label>
+            <input asp-for="VendorName" class="form-control" />
+            <span asp-validation-for="VendorName" class="text-danger"></span>
+        </div>
+        <div class="col-md-3">
+            <label class="form-label">Request Date</label>
+            <input asp-for="RequestDate" class="form-control" type="date" />
+            <span asp-validation-for="RequestDate" class="text-danger"></span>
+        </div>
+        <div class="col-md-3">
+            <label class="form-label">Status</label>
+            <select asp-for="Status" class="form-select">
+                @foreach (var s in Enum.GetValues(typeof(PurchaseRequestApprovalApp.Models.PurchaseRequestStatus)))
+                {
+                    <option value="@s">@s</option>
+                }
+            </select>
+        </div>
+    </div>
+
+    <hr />
+    <h4>Line Items</h4>
+    <table class="table" id="lineItems">
+        <thead>
+            <tr><th>Item</th><th class="text-end">Qty</th><th class="text-end">Unit</th><th class="text-end">Line Total</th><th></th></tr>
+        </thead>
+        <tbody>
+@for (int i = 0; i < Model.LineItems.Count; i++)
+{
+    <tr>
+        <td>
+            <input asp-for="LineItems[@i].ItemName" class="form-control" />
+            <span asp-validation-for="LineItems[@i].ItemName" class="text-danger"></span>
+        </td>
+        <td>
+            <input asp-for="LineItems[@i].Quantity" class="form-control text-end qty" />
+            <span asp-validation-for="LineItems[@i].Quantity" class="text-danger"></span>
+        </td>
+        <td>
+            <input asp-for="LineItems[@i].UnitPrice" class="form-control text-end price" />
+            <span asp-validation-for="LineItems[@i].UnitPrice" class="text-danger"></span>
+        </td>
+        <td class="text-end">@(Model.LineItems[i].LineTotal.ToString("C"))</td>
+        <td><button type="button" class="btn btn-sm btn-danger remove">Remove</button></td>
+    </tr>
+}
+        </tbody>
+    </table>
+    <p>
+        <button type="button" id="addItem" class="btn btn-sm btn-outline-secondary">Add Item</button>
+    </p>
+
+    <div class="mb-3">
+        <strong>Total: </strong> <span id="total">@Model.TotalAmount.ToString("C")</span>
+    </div>
+
+    <button type="submit" class="btn btn-primary">Save</button>
+    <a class="btn btn-secondary" asp-action="Index">Cancel</a>
+</form>
+
+(section) {
+    <partial name="_ValidationScriptsPartial" />
+}
+
+<script>
+(function(){
+    function recalc(){
+        let total = 0;
+        document.querySelectorAll('#lineItems tbody tr').forEach(function(row){
+            const qty = parseFloat(row.querySelector('.qty')?.value || 0);
+            const price = parseFloat(row.querySelector('.price')?.value || 0);
+            total += qty * price;
+            const cell = row.querySelector('td:nth-child(4)');
+            if (cell) cell.textContent = new Intl.NumberFormat(undefined, {style:'currency', currency:'USD'}).format(qty * price);
+        });
+        document.getElementById('total').textContent = new Intl.NumberFormat(undefined, {style:'currency', currency:'USD'}).format(total);
+    }
+
+    document.getElementById('addItem').addEventListener('click', function(){
+        const tbody = document.querySelector('#lineItems tbody');
+        const index = tbody.querySelectorAll('tr').length;
+        const tr = document.createElement('tr');
+        tr.innerHTML = `
+            <td><input name="LineItems[${index}].ItemName" class="form-control" /></td>
+            <td><input name="LineItems[${index}].Quantity" value="1" type="number" min="0" class="form-control text-end qty" /></td>
+            <td><input name="LineItems[${index}].UnitPrice" value="0" type="number" step="0.01" min="0" class="form-control text-end price" /></td>
+            <td class="text-end">$0.00</td>
+            <td><button type="button" class="btn btn-sm btn-danger remove">Remove</button></td>
+        `;
+        tbody.appendChild(tr);
+        recalc();
+    });
+
+    document.querySelector('#lineItems').addEventListener('click', function(e){
+        if (e.target.classList.contains('remove')){
+            e.target.closest('tr').remove();
+            // re-index inputs
+            document.querySelectorAll('#lineItems tbody tr').forEach(function(row, idx){
+                row.querySelectorAll('input').forEach(function(input){
+                    const name = input.getAttribute('name');
+                    if (!name) return;
+                    const parts = name.split('.');
+                    const prop = parts.pop();
+                    input.setAttribute('name', `LineItems[${idx}].${prop}`);
+                });
+            });
+            recalc();
+        }
+    });
+
+    document.querySelector('#lineItems').addEventListener('input', recalc);
+    // initial calc
+    recalc();
+})();
+</script>

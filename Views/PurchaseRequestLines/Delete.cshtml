@@ -1,0 +1,27 @@
+@model PurchaseRequestApprovalApp.Models.PurchaseRequestLine
+
+@{
+    Layout = "~/Views/Shared/_Layout.cshtml";
+}
+
+<h2>Delete Line Item</h2>
+
+<div class="mb-3">
+    <div><strong>Item:</strong> @Model.ItemName</div>
+    <div><strong>Quantity:</strong> @Model.Quantity</div>
+    <div><strong>Unit Price:</strong> @Model.UnitPrice.ToString("C")</div>
+    <div><strong>Line Total:</strong> @Model.LineTotal.ToString("C")</div>
+</div>
+
+<form asp-action="Delete" method="post">
+    @Html.AntiForgeryToken()
+    <input type="hidden" asp-for="Id" />
+    <div class="mt-3">
+        <button type="submit" class="btn btn-danger">Delete</button>
+        <a class="btn btn-secondary" asp-controller="PurchaseRequests" asp-action="Details" asp-route-id="@Model.PurchaseRequestId">Cancel</a>
+    </div>
+</form>
+
+(section) {
+    <partial name="_ValidationScriptsPartial" />
+}

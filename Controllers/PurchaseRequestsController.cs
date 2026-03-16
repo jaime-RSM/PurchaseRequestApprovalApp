@@ -1,0 +1,276 @@
+using Microsoft.AspNetCore.Mvc;
+using Microsoft.EntityFrameworkCore;
+using PurchaseRequestApprovalApp.Data;
+using PurchaseRequestApprovalApp.Models;
+
+namespace PurchaseRequestApprovalApp.Controllers
+{
+    public class PurchaseRequestsController : Controller
+    {
+        private readonly AppDbContext _db;
+
+        public PurchaseRequestsController(AppDbContext db)
+        {
+            _db = db;
+        }
+
+        // GET: /PurchaseRequests
+        public async Task<IActionResult> Index()
+        {
+            var list = await _db.PurchaseRequests
+                .AsNoTracking()
+                .OrderByDescending(pr => pr.RequestDate)
+                .ToListAsync();
+            return View(list);
+        }
+
+        // GET: /PurchaseRequests/Details/5
+        public async Task<IActionResult> Details(int? id)
+        {
+            if (id == null) return NotFound();
+            var pr = await _db.PurchaseRequests
+                .Include(p => p.LineItems)
+                .AsNoTracking()
+                .FirstOrDefaultAsync(p => p.Id == id.Value);
+            if (pr == null) return NotFound();
+            return View(pr);
+        }
+
+        // Return partial view for modal details
+        public async Task<IActionResult> DetailsModal(int id)
+        {
+            var pr = await _db.PurchaseRequests.Include(p => p.LineItems).FirstOrDefaultAsync(p => p.Id == id);
+            if (pr == null) return NotFound();
+            return PartialView("_DetailsPartial", pr);
+        }
+
+        // GET: /PurchaseRequests/Create
+        public IActionResult Create()
+        {
+            var pr = new PurchaseRequest
+            {
+                RequestDate = DateTime.Today,
+                LineItems = new List<PurchaseRequestLine>
+                {
+                    new PurchaseRequestLine { Quantity = 1, UnitPrice = 0 }
+                }
+            };
+            return View(pr);
+        }
+
+        // partial Create for modal
+        public async Task<IActionResult> CreateModal()
+        {
+            int next = 1001;
+            try
+            {
+                var numbers = await _db.PurchaseRequests
+                    .AsNoTracking()
+                    .Select(p => p.RequestNumber)
+                    .Where(s => !string.IsNullOrEmpty(s))
+                    .ToListAsync();
+
+                var parsed = numbers
+                    .Select(s => System.Text.RegularExpressions.Regex.Match(s ?? string.Empty, "(\\d+)$"))
+                    .Where(m => m.Success)
+                    .Select(m => int.TryParse(m.Value, out var v) ? v : (int?)null)
+                    .Where(v => v.HasValue)
+                    .Select(v => v!.Value);
+
+                var maxNumber = parsed.Any() ? parsed.Max() : 1000;
+                next = maxNumber + 1;
+            }
+            catch
+            {
+                // ignore and keep default next
+            }
+
+            var pr = new PurchaseRequest
+            {
+                RequestNumber = $"PR-{next}",
+                RequestDate = DateTime.Today,
+                LineItems = new List<PurchaseRequestLine> { new PurchaseRequestLine { Quantity = 1, UnitPrice = 0 } }
+            };
+            return PartialView("_CreatePartial", pr);
+        }
+
+        // POST: /PurchaseRequests/Create
+        [HttpPost]
+        [ValidateAntiForgeryToken]
+        public async Task<IActionResult> Create(PurchaseRequest purchaseRequest)
+        {
+            if (!ModelState.IsValid) return View(purchaseRequest);
+
+            purchaseRequest.LineItems = purchaseRequest.LineItems?
+                .Where(li => !string.IsNullOrWhiteSpace(li.ItemName) && li.Quantity > 0)
+                .ToList() ?? new List<PurchaseRequestLine>();
+
+            // simple auto-number for demo
+            if (string.IsNullOrWhiteSpace(purchaseRequest.RequestNumber))
+                purchaseRequest.RequestNumber = $"PR-{DateTime.UtcNow:yyyyMMddHHmmss}";
+            // compute total before saving
+            purchaseRequest.TotalAmount = Math.Round(purchaseRequest.LineItems.Sum(li => li.Quantity * li.UnitPrice), 2);
+
+            _db.PurchaseRequests.Add(purchaseRequest);
+            await _db.SaveChangesAsync();
+            return RedirectToAction(nameof(Index));
+        }
+
+        // GET: /PurchaseRequests/Edit/5
+        public async Task<IActionResult> Edit(int? id)
+        {
+            if (id == null) return NotFound();
+            var pr = await _db.PurchaseRequests.Include(p => p.LineItems).FirstOrDefaultAsync(p => p.Id == id.Value);
+            if (pr == null) return NotFound();
+            // prevent editing header/lines for Approved or Received
+            if (pr.Status == PurchaseRequestStatus.Approved || pr.Status == PurchaseRequestStatus.Received)
+            {
+                TempData["Error"] = "Approved or received requests cannot be edited.";
+                return RedirectToAction(nameof(Details), new { id = pr.Id });
+            }
+
+            if (!pr.LineItems.Any()) pr.LineItems.Add(new PurchaseRequestLine { Quantity = 1, UnitPrice = 0 });
+            return View(pr);
+        }
+
+        // partial Edit for modal
+        public async Task<IActionResult> EditModal(int id)
+        {
+            var pr = await _db.PurchaseRequests.Include(p => p.LineItems).FirstOrDefaultAsync(p => p.Id == id);
+            if (pr == null) return NotFound();
+            if (!pr.LineItems.Any()) pr.LineItems.Add(new PurchaseRequestLine { Quantity = 1, UnitPrice = 0 });
+            return PartialView("_EditPartial", pr);
+        }
+
+        // POST: /PurchaseRequests/Edit/5
+        [HttpPost]
+        [ValidateAntiForgeryToken]
+        public async Task<IActionResult> Edit(int id, PurchaseRequest purchaseRequest)
+        {
+            if (id != purchaseRequest.Id) return BadRequest();
+            if (!ModelState.IsValid) return View(purchaseRequest);
+
+            var existing = await _db.PurchaseRequests.Include(p => p.LineItems).FirstOrDefaultAsync(p => p.Id == id);
+            if (existing == null) return NotFound();
+
+            // update simple scalar properties
+            existing.RequesterName = purchaseRequest.RequesterName;
+            existing.VendorName = purchaseRequest.VendorName;
+            existing.RequestDate = purchaseRequest.RequestDate;
+
+            // replace line items: rely on cascade delete configured in AppDbContext
+            _db.PurchaseRequestLines.RemoveRange(existing.LineItems);
+            existing.LineItems = purchaseRequest.LineItems?
+                .Where(li => !string.IsNullOrWhiteSpace(li.ItemName) && li.Quantity > 0)
+                .ToList() ?? new List<PurchaseRequestLine>();
+
+            // recompute total
+            existing.TotalAmount = Math.Round(existing.LineItems.Sum(li => li.Quantity * li.UnitPrice), 2);
+
+            await _db.SaveChangesAsync();
+            return RedirectToAction(nameof(Index));
+        }
+
+        // GET: /PurchaseRequests/Delete/5
+        public async Task<IActionResult> Delete(int? id)
+        {
+            if (id == null) return NotFound();
+            var pr = await _db.PurchaseRequests
+                .Include(p => p.LineItems)
+                .AsNoTracking()
+                .FirstOrDefaultAsync(p => p.Id == id.Value);
+            if (pr == null) return NotFound();
+            return View(pr);
+        }
+
+        // partial Delete confirmation for modal
+        public async Task<IActionResult> DeleteModal(int id)
+        {
+            var pr = await _db.PurchaseRequests.Include(p => p.LineItems).FirstOrDefaultAsync(p => p.Id == id);
+            if (pr == null) return NotFound();
+            return PartialView("_DeletePartial", pr);
+        }
+
+        // POST: /PurchaseRequests/Delete/5
+        [HttpPost, ActionName("Delete")]
+        [ValidateAntiForgeryToken]
+        public async Task<IActionResult> DeleteConfirmed(int id)
+        {
+            var pr = await _db.PurchaseRequests.Include(p => p.LineItems).FirstOrDefaultAsync(p => p.Id == id);
+            if (pr == null) return NotFound();
+
+            // soft-delete: mark as Rejected (or use another final status)
+            pr.Status = PurchaseRequestStatus.Rejected;
+            await _db.SaveChangesAsync();
+            TempData["Message"] = "Purchase request marked as Rejected (soft-deleted).";
+            return RedirectToAction(nameof(Index));
+        }
+
+        // POST: /PurchaseRequests/Submit/5
+        [HttpPost]
+        [ValidateAntiForgeryToken]
+        public async Task<IActionResult> Submit(int id)
+        {
+            var pr = await _db.PurchaseRequests.FindAsync(id);
+            if (pr == null) return NotFound();
+
+            // business rule: cannot submit without line items
+            var lineCount = await _db.PurchaseRequestLines.CountAsync(l => l.PurchaseRequestId == id);
+            if (lineCount == 0)
+            {
+                TempData["Error"] = "Cannot submit a purchase request with no line items.";
+                return RedirectToAction(nameof(Details), new { id });
+            }
+
+            if (pr.Status != PurchaseRequestStatus.Draft)
+            {
+                TempData["Error"] = "Request cannot be submitted from its current state.";
+                return RedirectToAction(nameof(Details), new { id });
+            }
+
+            pr.Status = PurchaseRequestStatus.Submitted;
+            await _db.SaveChangesAsync();
+            TempData["Message"] = "Purchase request submitted.";
+            return RedirectToAction(nameof(Details), new { id });
+        }
+
+        // POST: /PurchaseRequests/Approve/5
+        [HttpPost]
+        [ValidateAntiForgeryToken]
+        public async Task<IActionResult> Approve(int id)
+        {
+            var pr = await _db.PurchaseRequests.FindAsync(id);
+            if (pr == null) return NotFound();
+            if (pr.Status != PurchaseRequestStatus.Submitted) return BadRequest();
+            pr.Status = PurchaseRequestStatus.Approved;
+            await _db.SaveChangesAsync();
+            return RedirectToAction(nameof(Details), new { id });
+        }
+
+        // POST: /PurchaseRequests/Reject/5
+        [HttpPost]
+        [ValidateAntiForgeryToken]
+        public async Task<IActionResult> Reject(int id)
+        {
+            var pr = await _db.PurchaseRequests.FindAsync(id);
+            if (pr == null) return NotFound();
+            if (pr.Status != PurchaseRequestStatus.Submitted) return BadRequest();
+            pr.Status = PurchaseRequestStatus.Rejected;
+            await _db.SaveChangesAsync();
+            return RedirectToAction(nameof(Details), new { id });
+        }
+
+        // POST: /PurchaseRequests/MarkReceived/5
+        [HttpPost]
+        [ValidateAntiForgeryToken]
+        public async Task<IActionResult> MarkReceived(int id)
+        {
+            var pr = await _db.PurchaseRequests.FindAsync(id);
+            if (pr == null) return NotFound();
+            if (pr.Status != PurchaseRequestStatus.Approved) return BadRequest();
+            pr.Status = PurchaseRequestStatus.Received;
+            await _db.SaveChangesAsync();
+            return RedirectToAction(nameof(Details), new { id });
+        }
+    }
+}

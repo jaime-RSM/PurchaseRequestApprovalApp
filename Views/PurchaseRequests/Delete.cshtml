@@ -1,0 +1,24 @@
+@model PurchaseRequestApprovalApp.Models.PurchaseRequest
+
+@{
+    Layout = "~/Views/Shared/_Layout.cshtml";
+}
+
+<h2>Delete Purchase Request</h2>
+
+<div class="mb-3">
+    <div><strong>Request #:</strong> @Model.RequestNumber</div>
+    <div><strong>Requester:</strong> @Model.RequesterName</div>
+    <div><strong>Vendor:</strong> @Model.VendorName</div>
+    <div><strong>Date:</strong> @Model.RequestDate.ToString("yyyy-MM-dd")</div>
+    <div><strong>Status:</strong> @Model.Status</div>
+    <div><strong>Total:</strong> @Model.TotalAmount.ToString("C")</div>
+</div>
+
+<form asp-action="Delete" method="post">
+    @Html.AntiForgeryToken()
+    <input type="hidden" asp-for="Id" />
+    <p>Are you sure you want to delete this purchase request?</p>
+    <button type="submit" class="btn btn-danger">Delete</button>
+    <a class="btn btn-secondary" asp-action="Index">Cancel</a>
+</form>

@@ -1,0 +1,51 @@
+@model IEnumerable<PurchaseRequestApprovalApp.Models.PurchaseRequest>
+
+@{
+    Layout = "~/Views/Shared/_Layout.cshtml";
+}
+
+<div class="d-flex justify-content-between align-items-center mb-3">
+    <h2 class="m-0">Purchase Requests</h2>
+    <a class="btn btn-primary open-modal" href="#" data-url="@Url.Action("CreateModal","PurchaseRequests")">New Request</a>
+</div>
+
+<table class="table table-hover">
+    <thead class="table-light">
+        <tr>
+            <th>Request #</th>
+            <th>Requester</th>
+            <th>Vendor</th>
+            <th>Date</th>
+            <th>Status</th>
+            <th class="text-end">Total</th>
+            <th></th>
+        </tr>
+    </thead>
+    <tbody>
+@foreach (var pr in Model)
+{
+    <tr>
+        <td>@pr.RequestNumber</td>
+        <td>@pr.RequesterName</td>
+        <td>@pr.VendorName</td>
+        <td>@pr.RequestDate.ToString("yyyy-MM-dd")</td>
+        <td>
+            @{
+                var cls = pr.Status == PurchaseRequestApprovalApp.Models.PurchaseRequestStatus.Draft ? "bg-secondary"
+                    : pr.Status == PurchaseRequestApprovalApp.Models.PurchaseRequestStatus.Submitted ? "bg-primary"
+                    : pr.Status == PurchaseRequestApprovalApp.Models.PurchaseRequestStatus.Approved ? "bg-success"
+                    : pr.Status == PurchaseRequestApprovalApp.Models.PurchaseRequestStatus.Rejected ? "bg-danger"
+                    : "bg-info";
+            }
+            <span class="badge @cls">@pr.Status</span>
+        </td>
+        <td class="text-end">@pr.TotalAmount.ToString("C")</td>
+        <td class="text-end">
+            <a class="btn btn-sm btn-outline-secondary me-1 open-modal" href="#" data-url="@Url.Action("DetailsModal","PurchaseRequests", new { id = pr.Id })">Details</a>
+            <a class="btn btn-sm btn-outline-primary me-1 open-modal" href="#" data-url="@Url.Action("EditModal","PurchaseRequests", new { id = pr.Id })">Edit</a>
+            <a class="btn btn-sm btn-outline-danger open-modal" href="#" data-url="@Url.Action("DeleteModal","PurchaseRequests", new { id = pr.Id })">Delete</a>
+        </td>
+    </tr>
+}
+    </tbody>
+</table>

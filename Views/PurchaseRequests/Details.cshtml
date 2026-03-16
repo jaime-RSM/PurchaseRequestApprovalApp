@@ -1,0 +1,108 @@
+@using PurchaseRequestApprovalApp.Models
+@model PurchaseRequestApprovalApp.Models.PurchaseRequest
+
+@{
+    Layout = "~/Views/Shared/_Layout.cshtml";
+}
+
+<div class="d-flex justify-content-between align-items-start mb-3">
+    <div>
+        <h2>Purchase Request</h2>
+        <div><strong>Request #:</strong> @Model.RequestNumber</div>
+        <div><strong>Requester:</strong> @Model.RequesterName</div>
+        <div><strong>Vendor:</strong> @Model.VendorName</div>
+        <div><strong>Date:</strong> @Model.RequestDate.ToString("yyyy-MM-dd")</div>
+        <div>
+            <strong>Status:</strong>
+            @{ var cls = Model.Status == PurchaseRequestApprovalApp.Models.PurchaseRequestStatus.Draft ? "bg-secondary"
+                : Model.Status == PurchaseRequestApprovalApp.Models.PurchaseRequestStatus.Submitted ? "bg-primary"
+                : Model.Status == PurchaseRequestApprovalApp.Models.PurchaseRequestStatus.Approved ? "bg-success"
+                : Model.Status == PurchaseRequestApprovalApp.Models.PurchaseRequestStatus.Rejected ? "bg-danger"
+                : "bg-info"; }
+            <span class="badge @cls">@Model.Status</span>
+        </div>
+        <div><strong>Total:</strong> @Model.TotalAmount.ToString("C")</div>
+    </div>
+    <div class="text-end">
+        @if (TempData["Error"] != null)
+        {
+            <div class="alert alert-danger">@TempData["Error"]</div>
+        }
+        else if (TempData["Message"] != null)
+        {
+            <div class="alert alert-success">@TempData["Message"]</div>
+        }
+
+        @* Workflow buttons: show only when allowed *@
+        @if (Model.Status == PurchaseRequestStatus.Draft)
+        {
+            <form asp-action="Submit" method="post" class="d-inline">
+                @Html.AntiForgeryToken()
+                <input type="hidden" name="id" value="@Model.Id" />
+                <button class="btn btn-primary mb-1">Submit</button>
+            </form>
+        }
+
+        @if (Model.Status == PurchaseRequestStatus.Submitted)
+        {
+            <form asp-action="Approve" method="post" class="d-inline">
+                @Html.AntiForgeryToken()
+                <input type="hidden" name="id" value="@Model.Id" />
+                <button class="btn btn-success mb-1">Approve</button>
+            </form>
+
+            <form asp-action="Reject" method="post" class="d-inline ms-1">
+                @Html.AntiForgeryToken()
+                <input type="hidden" name="id" value="@Model.Id" />
+                <button class="btn btn-danger mb-1">Reject</button>
+            </form>
+        }
+
+        @if (Model.Status == PurchaseRequestStatus.Approved)
+        {
+            <form asp-action="MarkReceived" method="post" class="d-inline">
+                @Html.AntiForgeryToken()
+                <input type="hidden" name="id" value="@Model.Id" />
+                <button class="btn btn-secondary mb-1">Mark Received</button>
+            </form>
+        }
+
+        <a class="btn btn-outline-primary mb-1 open-modal" href="#" data-url="@Url.Action("EditModal","PurchaseRequests", new { id = Model.Id })">Edit</a>
+        <a class="btn btn-outline-secondary mb-1" asp-action="Index">Back</a>
+    </div>
+</div>
+
+<h4>Line Items</h4>
+@{
+    var editable = Model.Status != PurchaseRequestApprovalApp.Models.PurchaseRequestStatus.Approved && Model.Status != PurchaseRequestApprovalApp.Models.PurchaseRequestStatus.Received;
+}
+@if (editable)
+{
+    <p><a class="btn btn-sm btn-outline-secondary" asp-controller="PurchaseRequestLines" asp-action="Create" asp-route-purchaseRequestId="@Model.Id">Add Line</a></p>
+}
+<table class="table">
+    <thead>
+        <tr><th>Item</th><th class="text-end">Qty</th><th class="text-end">Unit</th><th class="text-end">Total</th>@if (editable) { <th></th> }</tr>
+    </thead>
+    <tbody>
+@foreach (var li in Model.LineItems)
+{
+    <tr>
+        <td>@li.ItemName</td>
+        <td class="text-end">@li.Quantity</td>
+        <td class="text-end">@li.UnitPrice.ToString("C")</td>
+        <td class="text-end">@li.LineTotal.ToString("C")</td>
+        @if (editable)
+        {
+            <td class="text-end">
+                <a class="btn btn-sm btn-outline-primary me-1" asp-controller="PurchaseRequestLines" asp-action="Edit" asp-route-id="@li.Id">Edit</a>
+                <a class="btn btn-sm btn-outline-danger" asp-controller="PurchaseRequestLines" asp-action="Delete" asp-route-id="@li.Id">Delete</a>
+            </td>
+        }
+    </tr>
+}
+    </tbody>
+    <tfoot>
+        <tr><th colspan="3" class="text-end">Grand Total</th><th class="text-end">@Model.TotalAmount.ToString("C")</th></tr>
+    </tfoot>
+</table>

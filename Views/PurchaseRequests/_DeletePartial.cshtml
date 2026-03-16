@@ -1,0 +1,18 @@
+@model PurchaseRequestApprovalApp.Models.PurchaseRequest
+
+<div>
+    <h5>Delete Purchase Request</h5>
+    <p>Are you sure you want to mark this purchase request as Rejected (soft-delete)?</p>
+    <div><strong>Request #:</strong> @Model.RequestNumber</div>
+    <div><strong>Requester:</strong> @Model.RequesterName</div>
+    <div><strong>Vendor:</strong> @Model.VendorName</div>
+</div>
+
+<form asp-action="Delete" method="post">
+    @Html.AntiForgeryToken()
+    <input type="hidden" name="id" value="@Model.Id" />
+    <div class="text-end mt-3">
+        <button type="submit" class="btn btn-danger">Yes, Mark Rejected</button>
+        <button type="button" class="btn btn-secondary" data-bs-dismiss="modal">Cancel</button>
+    </div>
+</form>

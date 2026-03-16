@@ -1,0 +1,41 @@
+@model PurchaseRequestApprovalApp.Models.PurchaseRequest
+
+@* Partial used in modal for creating a purchase request *@
+<form asp-action="Create" method="post">
+    @Html.AntiForgeryToken()
+    <div asp-validation-summary="ModelOnly" class="text-danger"></div>
+
+    <div>
+        <h5>Create Purchase Request</h5>    
+        <br />        
+    </div>
+
+    <div class="mb-3">
+        <label class="form-label">Request Number</label>
+           <input id="RequestNumber" name="RequestNumber" value="@(Model?.RequestNumber ?? "")" class="form-control" readonly style="background-color:#f8f9fa" placeholder="@(string.IsNullOrEmpty(Model?.RequestNumber) ? "(will be assigned)" : "")" />
+    </div>
+    <div class="mb-3">
+        <label class="form-label">Requester</label>
+        <input asp-for="RequesterName" class="form-control" />
+        <span asp-validation-for="RequesterName" class="text-danger"></span>
+    </div>
+    <div class="mb-3">
+        <label class="form-label">Vendor</label>
+        <input asp-for="VendorName" class="form-control" />
+        <span asp-validation-for="VendorName" class="text-danger"></span>
+    </div>
+    <div class="mb-3">
+        <label class="form-label">Request Date</label>
+        <input asp-for="RequestDate" class="form-control" type="date" />
+        <span asp-validation-for="RequestDate" class="text-danger"></span>
+    </div>
+
+    <div class="text-end">
+        <button type="submit" class="btn btn-primary">Save</button>
+        <button type="button" class="btn btn-secondary" data-bs-dismiss="modal">Cancel</button>
+    </div>
+</form>
+
+@section Scripts {
+    <partial name="_ValidationScriptsPartial" />
+}
