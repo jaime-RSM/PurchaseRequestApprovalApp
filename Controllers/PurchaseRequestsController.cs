@@ -8,10 +8,12 @@ namespace PurchaseRequestApprovalApp.Controllers
     public class PurchaseRequestsController : Controller
     {
         private readonly AppDbContext _db;
+        private readonly ILogger<PurchaseRequestsController> _logger;
 
-        public PurchaseRequestsController(AppDbContext db)
+        public PurchaseRequestsController(AppDbContext db, ILogger<PurchaseRequestsController> logger)
         {
             _db = db;
+            _logger = logger;
         }
 
         // GET: /PurchaseRequests
@@ -99,20 +101,47 @@ namespace PurchaseRequestApprovalApp.Controllers
         [ValidateAntiForgeryToken]
         public async Task<IActionResult> Create(PurchaseRequest purchaseRequest)
         {
-            if (!ModelState.IsValid) return View(purchaseRequest);
-
+            // Filter out blank/zero line items before validation
             purchaseRequest.LineItems = purchaseRequest.LineItems?
                 .Where(li => !string.IsNullOrWhiteSpace(li.ItemName) && li.Quantity > 0)
                 .ToList() ?? new List<PurchaseRequestLine>();
 
-            // simple auto-number for demo
+            // simple auto-number for demo (ensure RequestNumber is present before validation)
             if (string.IsNullOrWhiteSpace(purchaseRequest.RequestNumber))
                 purchaseRequest.RequestNumber = $"PR-{DateTime.UtcNow:yyyyMMddHHmmss}";
+
             // compute total before saving
             purchaseRequest.TotalAmount = Math.Round(purchaseRequest.LineItems.Sum(li => li.Quantity * li.UnitPrice), 2);
 
+
+            // ensure at least one line item
+            if (!purchaseRequest.LineItems.Any())
+            {
+                ModelState.AddModelError(string.Empty, "At least one line item is required.");
+            }
+
+            // log ModelState and incoming model for diagnostics
+            if (!ModelState.IsValid)
+            {
+                _logger.LogWarning("Create PurchaseRequest model state invalid. Errors: {Errors}",
+                    string.Join("; ", ModelState.Values.SelectMany(v => v.Errors).Select(e => e.ErrorMessage)));
+                _logger.LogDebug("Incoming PurchaseRequest: {@PurchaseRequest}", purchaseRequest);
+                return View(purchaseRequest);
+            }
+
             _db.PurchaseRequests.Add(purchaseRequest);
-            await _db.SaveChangesAsync();
+            try
+            {
+                await _db.SaveChangesAsync();
+                _logger.LogInformation("PurchaseRequest saved (Id={Id}, RequestNumber={Number})", purchaseRequest.Id, purchaseRequest.RequestNumber);
+            }
+            catch (DbUpdateException ex)
+            {
+                _logger.LogError(ex, "Error saving PurchaseRequest: {@PurchaseRequest}", purchaseRequest);
+                ModelState.AddModelError(string.Empty, "Unable to save purchase request. Please try again.");
+                return View(purchaseRequest);
+            }
+
             return RedirectToAction(nameof(Index));
         }
 

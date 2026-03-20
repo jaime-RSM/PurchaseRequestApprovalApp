@@ -1,3 +1,17 @@
+## Secrets and sensitive configuration
+
+For local development do not store passwords in `appsettings.json`. Use one of the following methods:
+
+- `dotnet user-secrets` (recommended for dev):
+  - Run `dotnet user-secrets init` in the project directory once.
+  - Set the DB password: `dotnet user-secrets set "DB_PASSWORD" "<your-password>"`.
+
+- Environment variable (works in CI and production):
+  - Set the environment variable `DB_PASSWORD` for the process or deployment environment.
+
+In production consider using a secrets store such as Azure Key Vault and wire it into the configuration providers.
+
+The app now reads the `DefaultConnection` (without password) from `appsettings.json` and appends the password at runtime from the `DB_PASSWORD` configuration key or the `DB_PASSWORD` environment variable.
 PurchaseRequestApprovalApp
 
 Simple ASP.NET Core MVC app for creating purchase requests with line items and status workflow.

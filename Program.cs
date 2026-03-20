@@ -1,11 +1,28 @@
 using Microsoft.EntityFrameworkCore;
 using PurchaseRequestApprovalApp.Data;
+using DotNetEnv;
+using System.Data.Common;
 
 var builder = WebApplication.CreateBuilder(args);
+Env.Load();
 
 builder.Services.AddControllersWithViews();
+
+// Build DB connection string without keeping the password in source control.
+var baseConn = builder.Configuration.GetConnectionString("DefaultConnection") ?? "Server=localhost,1433;Database=PurchaseRequestDb;User Id=sa;TrustServerCertificate=True;Encrypt=False;MultipleActiveResultSets=true";
+// Prefer configuration sources (User Secrets in development, then environment variables).
+var dbPassword = builder.Configuration["DB_PASSWORD"] ?? Environment.GetEnvironmentVariable("DB_PASSWORD");
+var finalConn = baseConn;
+if (!string.IsNullOrEmpty(dbPassword))
+{
+    var csb = new DbConnectionStringBuilder();
+    csb.ConnectionString = baseConn;
+    csb["Password"] = dbPassword;
+    finalConn = csb.ConnectionString;
+}
+
 builder.Services.AddDbContext<PurchaseRequestApprovalApp.Data.AppDbContext>(options =>
-    options.UseSqlServer(builder.Configuration.GetConnectionString("DefaultConnection") ?? "Server=localhost,1433;Database=PurchaseRequestDb;User Id=sa;Password=Admin123;TrustServerCertificate=True;Encrypt=False;MultipleActiveResultSets=true"));
+    options.UseSqlServer(finalConn));
 
 var app = builder.Build();
 
