@@ -1,7 +1,7 @@
 @model PurchaseRequestApprovalApp.Models.PurchaseRequest
 
 @* Partial used in modal for creating a purchase request *@
-<form asp-action="Create" method="post">
+<form action="@Url.Action("Create", "PurchaseRequests")" method="post">
     @Html.AntiForgeryToken()
     <div asp-validation-summary="ModelOnly" class="text-danger"></div>
 
@@ -16,18 +16,18 @@
     </div>
     <div class="mb-3">
         <label class="form-label">Requester</label>
-        <input asp-for="RequesterName" class="form-control" />
-        <span asp-validation-for="RequesterName" class="text-danger"></span>
+        <input id="RequesterName" name="RequesterName" value="@(Model?.RequesterName ?? "")" class="form-control" />
+        <span class="text-danger">@Html.ValidationMessageFor(m => m.RequesterName)</span>
     </div>
     <div class="mb-3">
         <label class="form-label">Vendor</label>
-        <input asp-for="VendorName" class="form-control" />
-        <span asp-validation-for="VendorName" class="text-danger"></span>
+        <input id="VendorName" name="VendorName" value="@(Model?.VendorName ?? "")" class="form-control" />
+        <span class="text-danger">@Html.ValidationMessageFor(m => m.VendorName)</span>
     </div>
     <div class="mb-3">
         <label class="form-label">Request Date</label>
-        <input asp-for="RequestDate" class="form-control" type="date" />
-        <span asp-validation-for="RequestDate" class="text-danger"></span>
+        <input id="RequestDate" name="RequestDate" value="@(Model != null ? Model.RequestDate.ToString("yyyy-MM-dd") : string.Empty)" class="form-control" type="date" />
+        <span class="text-danger">@Html.ValidationMessageFor(m => m.RequestDate)</span>
     </div>
 
     <div class="text-end">

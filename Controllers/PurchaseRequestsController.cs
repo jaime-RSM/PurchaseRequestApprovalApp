@@ -114,11 +114,7 @@ namespace PurchaseRequestApprovalApp.Controllers
             purchaseRequest.TotalAmount = Math.Round(purchaseRequest.LineItems.Sum(li => li.Quantity * li.UnitPrice), 2);
 
 
-            // ensure at least one line item
-            if (!purchaseRequest.LineItems.Any())
-            {
-                ModelState.AddModelError(string.Empty, "At least one line item is required.");
-            }
+            // Note: creating a PurchaseRequest can succeed with zero line items (draft). Submission requires lines.
 
             // log ModelState and incoming model for diagnostics
             if (!ModelState.IsValid)
@@ -126,6 +122,10 @@ namespace PurchaseRequestApprovalApp.Controllers
                 _logger.LogWarning("Create PurchaseRequest model state invalid. Errors: {Errors}",
                     string.Join("; ", ModelState.Values.SelectMany(v => v.Errors).Select(e => e.ErrorMessage)));
                 _logger.LogDebug("Incoming PurchaseRequest: {@PurchaseRequest}", purchaseRequest);
+                var isAjax = string.Equals(Request.Headers["X-Requested-With"].ToString(), "XMLHttpRequest", StringComparison.OrdinalIgnoreCase)
+                             || Request.Headers["Accept"].ToString().Contains("application/json");
+                if (isAjax)
+                    return PartialView("_CreatePartial", purchaseRequest);
                 return View(purchaseRequest);
             }
 
@@ -139,7 +139,23 @@ namespace PurchaseRequestApprovalApp.Controllers
             {
                 _logger.LogError(ex, "Error saving PurchaseRequest: {@PurchaseRequest}", purchaseRequest);
                 ModelState.AddModelError(string.Empty, "Unable to save purchase request. Please try again.");
+                var isAjaxErr = string.Equals(Request.Headers["X-Requested-With"].ToString(), "XMLHttpRequest", StringComparison.OrdinalIgnoreCase)
+                             || Request.Headers["Accept"].ToString().Contains("application/json");
+                if (isAjaxErr)
+                    return PartialView("_CreatePartial", purchaseRequest);
                 return View(purchaseRequest);
+            }
+
+            var xreq = Request.Headers.ContainsKey("X-Requested-With") ? Request.Headers["X-Requested-With"].ToString() : string.Empty;
+            var accept = Request.Headers.ContainsKey("Accept") ? Request.Headers["Accept"].ToString() : string.Empty;
+            var isAjaxSuccess = string.Equals(xreq, "XMLHttpRequest", StringComparison.OrdinalIgnoreCase)
+                             || (!string.IsNullOrEmpty(accept) && accept.Contains("application/json"));
+
+            _logger.LogInformation("Create POST headers: X-Requested-With={XReq}, Accept={Accept}, isAjaxSuccess={Ajax}", xreq, accept, isAjaxSuccess);
+
+            if (isAjaxSuccess)
+            {
+                return Json(new { success = true, id = purchaseRequest.Id });
             }
 
             return RedirectToAction(nameof(Index));
