@@ -65,26 +65,83 @@
         </div>
 
         <script>
-        document.addEventListener('click', function (e) {
-                var target = e.target.closest('.open-modal');
-                if (!target) return;
-                e.preventDefault();
-                var url = target.getAttribute('data-url');
-                if (!url) return;
-                fetch(url, { headers: { 'X-Requested-With': 'XMLHttpRequest' } })
-                        .then(function (res) { return res.text(); })
-                        .then(function (html) {
-                                document.getElementById('ajaxModalBody').innerHTML = html;
-                                var modal = new bootstrap.Modal(document.getElementById('ajaxModal'));
-                                modal.show();
-                        })
-                        .catch(function () { alert('Failed to load content.'); });
+        // Debug: log all form submissions and button clicks (temporary)
+        document.addEventListener('submit', function(e){
+            try { console.log('Global form submit event', e.target); } catch(err) {}
+        }, true);
+        document.addEventListener('click', function(e){
+            try {
+                var btn = e.target.closest('button');
+                if (btn && btn.closest('form')) console.log('Form button clicked', btn, btn.closest('form'));
+            } catch(err) {}
+        }, true);
+
+        // If a Submit button in the index is clicked we may need to submit the form programmatically
+        document.addEventListener('click', function(e){
+            var btn = e.target.closest('button.submit-row');
+            if (!btn) return;
+            var form = btn.closest('form');
+            if (!form) return;
+            console.log('Programmatically submitting form for id', form.querySelector('input[name="id"]')?.value);
+            form.submit();
         });
+        document.addEventListener('click', function (e) {
+            var target = e.target.closest('.open-modal');
+            if (!target) return;
+            e.preventDefault();
+            var url = target.getAttribute('data-url');
+            if (!url) return;
+                console.debug('Fetching modal URL', url);
+                fetch(url, { headers: { 'X-Requested-With': 'XMLHttpRequest' } })
+                .then(function (res) {
+                    return res.text().then(function(text){ return { ok: res.ok, status: res.status, text: text }; });
+                })
+                .then(function (result) {
+                    console.debug('Modal fetch result', result);
+                    var html = result.text || '';
+                    if (!result.ok) {
+                        document.getElementById('ajaxModalBody').innerHTML = '<div class="p-3 text-danger">Failed to load content (status ' + result.status + ').</div>';
+                    } else if (!html.trim()) {
+                        document.getElementById('ajaxModalBody').innerHTML = '<div class="p-3 text-warning">No content returned from server.</div>';
+                    } else {
+                        document.getElementById('ajaxModalBody').innerHTML = html;
+                    }
+                    var modal = new bootstrap.Modal(document.getElementById('ajaxModal'));
+                    modal.show();
+                })
+                .catch(function (err) { console.error('Failed to load content', err); alert('Failed to load content. See console for details.'); });
+        });
+
+        // Helper to open a modal programmatically (used when inline onclick is present)
+        function openModal(el) {
+            if (!el) return;
+            var url = el.getAttribute('data-url');
+            if (!url) return;
+            fetch(url, { headers: { 'X-Requested-With': 'XMLHttpRequest' } })
+                .then(function (res) {
+                    return res.text().then(function(text){ return { ok: res.ok, status: res.status, text: text }; });
+                })
+                .then(function (result) {
+                    console.debug('openModal fetch result', result);
+                    var html = result.text || '';
+                    if (!result.ok) {
+                        document.getElementById('ajaxModalBody').innerHTML = '<div class="p-3 text-danger">Failed to load content (status ' + result.status + ').</div>';
+                    } else if (!html.trim()) {
+                        document.getElementById('ajaxModalBody').innerHTML = '<div class="p-3 text-warning">No content returned from server.</div>';
+                    } else {
+                        document.getElementById('ajaxModalBody').innerHTML = html;
+                    }
+                    var modal = new bootstrap.Modal(document.getElementById('ajaxModal'));
+                    modal.show();
+                })
+                .catch(function (err) { console.error('Failed to load content', err); alert('Failed to load content. See console for details.'); });
+        }
         // Intercept form submits inside the ajax modal and post via fetch
         document.addEventListener('submit', function (e) {
-            // console.log('submit handler invoked', e.target);
+            // Intercept AJAX forms loaded into the modal, but skip forms marked with 'no-ajax'
             var form = e.target.closest('#ajaxModalBody form');
             if (!form) return;
+            if (form.classList && form.classList.contains('no-ajax')) return; // allow normal submit
             e.preventDefault();
             // prefer the resolved form.action (absolute) when available
             var url = form.action || form.getAttribute('action') || window.location.pathname;
@@ -126,6 +183,89 @@
                 }
             })
             .catch(function () { alert('Failed to submit form.'); });
+        });
+
+        // Delegated handlers for line-items in AJAX-loaded modals
+        function recalcRowTotals(containerSelector) {
+            const tbody = document.querySelector(containerSelector + ' tbody');
+            if (!tbody) return;
+            tbody.querySelectorAll('tr').forEach(function(row){
+                const qty = parseFloat(row.querySelector('.qty')?.value || 0);
+                const price = parseFloat(row.querySelector('.price')?.value || 0);
+                const cell = row.querySelector('td:nth-child(4)');
+                if (cell) cell.textContent = new Intl.NumberFormat(undefined, {style:'currency', currency:'USD'}).format(qty * price);
+            });
+        }
+
+        document.addEventListener('click', function(e){
+            // Add item button inside any modal's #lineItems container
+            if (e.target && e.target.id === 'addItem'){
+                const tbody = document.querySelector('#lineItems tbody');
+                if (!tbody) return;
+                const index = tbody.querySelectorAll('tr').length;
+                const tr = document.createElement('tr');
+                tr.innerHTML = `
+                    <td><input name="LineItems[${index}].ItemName" class="form-control" /></td>
+                    <td><input name="LineItems[${index}].Quantity" value="1" type="number" min="1" class="form-control text-end qty" /></td>
+                    <td><input name="LineItems[${index}].UnitPrice" value="0" type="number" step="0.01" min="0" class="form-control text-end price" /></td>
+                    <td class="text-end">$0.00</td>
+                    <td><button type="button" class="btn btn-sm btn-danger remove">Remove</button></td>
+                `;
+                tbody.appendChild(tr);
+                recalcRowTotals('#lineItems');
+                return;
+            }
+
+            // Remove line item
+            if (e.target && e.target.classList && e.target.classList.contains('remove')){
+                const row = e.target.closest('tr');
+                if (!row) return;
+                const tbody = row.closest('tbody');
+                row.remove();
+                // reindex names
+                tbody.querySelectorAll('tr').forEach(function(r, idx){
+                    r.querySelectorAll('input').forEach(function(input){
+                        const name = input.getAttribute('name');
+                        if (!name) return;
+                        const parts = name.split('.');
+                        const prop = parts.pop();
+                        input.setAttribute('name', `LineItems[${idx}].${prop}`);
+                    });
+                });
+                recalcRowTotals('#lineItems');
+                return;
+            }
+        });
+
+        // Recalc totals on input change for any dynamic line-items table
+        document.addEventListener('input', function(e){
+            if (!e.target) return;
+            if (e.target.classList.contains('qty') || e.target.classList.contains('price')){
+                // find nearest line-items table
+                let tbody = e.target.closest('#lineItems tbody');
+                if (!tbody) return;
+                recalcRowTotals('#lineItems');
+            }
+        });
+
+        // Back-button behavior: if clicked inside an open modal, close modal then navigate to href
+        document.addEventListener('click', function (e) {
+            var btn = e.target.closest('a.back-button');
+            if (!btn) return;
+            var href = btn.getAttribute('href');
+            if (!href) return;
+            var modalEl = document.getElementById('ajaxModal');
+            // Only intercept when the modal is currently shown (has .show)
+            if (modalEl && modalEl.classList.contains('show')) {
+                var modalInstance = bootstrap.Modal.getInstance(modalEl);
+                if (modalInstance) {
+                    e.preventDefault();
+                    modalInstance.hide();
+                    // slight delay to allow modal backdrop to remove
+                    setTimeout(function () { window.location.href = href; }, 150);
+                }
+            }
+            // otherwise let the link behave normally
         });
         </script>
 </body>

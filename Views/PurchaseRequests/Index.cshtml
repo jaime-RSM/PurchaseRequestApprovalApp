@@ -6,7 +6,7 @@
 
 <div class="d-flex justify-content-between align-items-center mb-3">
     <h2 class="m-0">Purchase Requests</h2>
-    <a class="btn btn-primary open-modal" href="#" data-url="@Url.Action("CreateModal","PurchaseRequests")">New Request</a>
+    <a class="btn btn-primary open-modal" href="@Url.Action("CreateModal","PurchaseRequests")" data-url="@Url.Action("CreateModal","PurchaseRequests")">New Request</a>
 </div>
 
 <table class="table table-hover">
@@ -41,9 +41,43 @@
         </td>
         <td class="text-end">@pr.TotalAmount.ToString("C")</td>
         <td class="text-end">
-            <a class="btn btn-sm btn-outline-secondary me-1 open-modal" href="#" data-url="@Url.Action("DetailsModal","PurchaseRequests", new { id = pr.Id })">Details</a>
-            <a class="btn btn-sm btn-outline-primary me-1 open-modal" href="#" data-url="@Url.Action("EditModal","PurchaseRequests", new { id = pr.Id })">Edit</a>
-            <a class="btn btn-sm btn-outline-danger open-modal" href="#" data-url="@Url.Action("DeleteModal","PurchaseRequests", new { id = pr.Id })">Delete</a>
+            <a class="btn btn-sm btn-outline-secondary me-1 open-modal" href="@Url.Action("DetailsModal","PurchaseRequests", new { id = pr.Id })" data-url="@Url.Action("DetailsModal","PurchaseRequests", new { id = pr.Id })">Details</a>
+
+            @* Quick actions: Submit (for Draft) and Approve (for Submitted) *@
+            @if (pr.Status == PurchaseRequestApprovalApp.Models.PurchaseRequestStatus.Draft)
+            {
+                <form asp-action="Submit" action="@Url.Action("Submit","PurchaseRequests")" method="post" class="d-inline me-1">
+                    @Html.AntiForgeryToken()
+                    <input type="hidden" name="id" value="@(pr.Id)" />
+                    <button type="submit" class="btn btn-sm btn-primary submit-row">Submit</button>
+                </form>
+            }
+
+            @if (pr.Status == PurchaseRequestApprovalApp.Models.PurchaseRequestStatus.Submitted)
+            {
+                <form asp-action="Approve" action="@Url.Action("Approve","PurchaseRequests")" method="post" class="d-inline me-1">
+                    @Html.AntiForgeryToken()
+                    <input type="hidden" name="id" value="@(pr.Id)" />
+                    <button type="submit" class="btn btn-sm btn-success submit-row">Approve</button>
+                </form>
+            }
+
+            @if (pr.Status != PurchaseRequestApprovalApp.Models.PurchaseRequestStatus.Approved && pr.Status != PurchaseRequestApprovalApp.Models.PurchaseRequestStatus.Received && pr.Status != PurchaseRequestApprovalApp.Models.PurchaseRequestStatus.Rejected)
+            {
+                <a class="btn btn-sm btn-outline-primary me-1 open-modal" href="@Url.Action("EditModal","PurchaseRequests", new { id = pr.Id })" data-url="@Url.Action("EditModal","PurchaseRequests", new { id = pr.Id })">Edit</a>
+            }
+
+            @{
+                var canReject = pr.Status != PurchaseRequestApprovalApp.Models.PurchaseRequestStatus.Rejected;
+            }
+            @if (canReject)
+            {
+                <a class="btn btn-sm btn-outline-danger open-modal" href="@Url.Action("DeleteModal","PurchaseRequests", new { id = pr.Id })" data-url="@Url.Action("DeleteModal","PurchaseRequests", new { id = pr.Id })" onclick="openModal(this);return false;">Reject</a>
+            }
+            else
+            {
+                <a class="btn btn-sm btn-outline-danger disabled" href="#" aria-disabled="true" tabindex="-1">Reject</a>
+            }
         </td>
     </tr>
 }

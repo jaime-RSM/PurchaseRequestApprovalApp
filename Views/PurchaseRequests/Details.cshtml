@@ -43,20 +43,17 @@
             </form>
         }
 
-        @if (Model.Status == PurchaseRequestStatus.Submitted)
-        {
-            <form asp-action="Approve" method="post" class="d-inline">
-                @Html.AntiForgeryToken()
-                <input type="hidden" name="id" value="@Model.Id" />
-                <button class="btn btn-success mb-1">Approve</button>
-            </form>
+        <form asp-action="Approve" method="post" class="d-inline">
+            @Html.AntiForgeryToken()
+            <input type="hidden" name="id" value="@Model.Id" />
+            <button class="btn btn-success mb-1" @(Model.Status == PurchaseRequestStatus.Submitted ? "" : "disabled") @(Model.Status == PurchaseRequestStatus.Submitted ? "" : "title=\"Only submitted requests can be approved\"")>Approve</button>
+        </form>
 
-            <form asp-action="Reject" method="post" class="d-inline ms-1">
-                @Html.AntiForgeryToken()
-                <input type="hidden" name="id" value="@Model.Id" />
-                <button class="btn btn-danger mb-1">Reject</button>
-            </form>
-        }
+        <form asp-action="Reject" method="post" class="d-inline ms-1">
+            @Html.AntiForgeryToken()
+            <input type="hidden" name="id" value="@Model.Id" />
+            <button class="btn btn-danger mb-1" @(Model.Status == PurchaseRequestStatus.Rejected ? "disabled" : "") @(Model.Status == PurchaseRequestStatus.Rejected ? "title=\"This request is already rejected\"" : "")>Reject</button>
+        </form>
 
         @if (Model.Status == PurchaseRequestStatus.Approved)
         {
@@ -67,8 +64,11 @@
             </form>
         }
 
-        <a class="btn btn-outline-primary mb-1 open-modal" href="#" data-url="@Url.Action("EditModal","PurchaseRequests", new { id = Model.Id })">Edit</a>
-        <a class="btn btn-outline-secondary mb-1" asp-action="Index">Back</a>
+        @if (Model.Status != PurchaseRequestStatus.Approved && Model.Status != PurchaseRequestStatus.Received && Model.Status != PurchaseRequestStatus.Rejected)
+        {
+            <a class="btn btn-outline-primary mb-1 open-modal" href="#" data-url="@Url.Action("EditModal","PurchaseRequests", new { id = Model.Id })">Edit</a>
+        }
+        <a class="btn btn-outline-secondary mb-1 back-button" href="@Url.Action("Index","PurchaseRequests")">Back</a>
     </div>
 </div>
 
