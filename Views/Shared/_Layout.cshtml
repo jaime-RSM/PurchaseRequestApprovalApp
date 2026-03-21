@@ -65,20 +65,51 @@
         </div>
 
         <script>
+        // Debug: log all form submissions and button clicks (temporary)
+        document.addEventListener('submit', function(e){
+            try { console.log('Global form submit event', e.target); } catch(err) {}
+        }, true);
+        document.addEventListener('click', function(e){
+            try {
+                var btn = e.target.closest('button');
+                if (btn && btn.closest('form')) console.log('Form button clicked', btn, btn.closest('form'));
+            } catch(err) {}
+        }, true);
+
+        // If a Submit button in the index is clicked we may need to submit the form programmatically
+        document.addEventListener('click', function(e){
+            var btn = e.target.closest('button.submit-row');
+            if (!btn) return;
+            var form = btn.closest('form');
+            if (!form) return;
+            console.log('Programmatically submitting form for id', form.querySelector('input[name="id"]')?.value);
+            form.submit();
+        });
         document.addEventListener('click', function (e) {
-                var target = e.target.closest('.open-modal');
-                if (!target) return;
-                e.preventDefault();
-                var url = target.getAttribute('data-url');
-                if (!url) return;
+            var target = e.target.closest('.open-modal');
+            if (!target) return;
+            e.preventDefault();
+            var url = target.getAttribute('data-url');
+            if (!url) return;
+                console.debug('Fetching modal URL', url);
                 fetch(url, { headers: { 'X-Requested-With': 'XMLHttpRequest' } })
-                        .then(function (res) { return res.text(); })
-                        .then(function (html) {
-                                document.getElementById('ajaxModalBody').innerHTML = html;
-                                var modal = new bootstrap.Modal(document.getElementById('ajaxModal'));
-                                modal.show();
-                        })
-                        .catch(function () { alert('Failed to load content.'); });
+                .then(function (res) {
+                    return res.text().then(function(text){ return { ok: res.ok, status: res.status, text: text }; });
+                })
+                .then(function (result) {
+                    console.debug('Modal fetch result', result);
+                    var html = result.text || '';
+                    if (!result.ok) {
+                        document.getElementById('ajaxModalBody').innerHTML = '<div class="p-3 text-danger">Failed to load content (status ' + result.status + ').</div>';
+                    } else if (!html.trim()) {
+                        document.getElementById('ajaxModalBody').innerHTML = '<div class="p-3 text-warning">No content returned from server.</div>';
+                    } else {
+                        document.getElementById('ajaxModalBody').innerHTML = html;
+                    }
+                    var modal = new bootstrap.Modal(document.getElementById('ajaxModal'));
+                    modal.show();
+                })
+                .catch(function (err) { console.error('Failed to load content', err); alert('Failed to load content. See console for details.'); });
         });
 
         // Helper to open a modal programmatically (used when inline onclick is present)
@@ -87,13 +118,23 @@
             var url = el.getAttribute('data-url');
             if (!url) return;
             fetch(url, { headers: { 'X-Requested-With': 'XMLHttpRequest' } })
-            .then(function (res) { return res.text(); })
-            .then(function (html) {
-                document.getElementById('ajaxModalBody').innerHTML = html;
-                var modal = new bootstrap.Modal(document.getElementById('ajaxModal'));
-                modal.show();
-            })
-            .catch(function () { alert('Failed to load content.'); });
+                .then(function (res) {
+                    return res.text().then(function(text){ return { ok: res.ok, status: res.status, text: text }; });
+                })
+                .then(function (result) {
+                    console.debug('openModal fetch result', result);
+                    var html = result.text || '';
+                    if (!result.ok) {
+                        document.getElementById('ajaxModalBody').innerHTML = '<div class="p-3 text-danger">Failed to load content (status ' + result.status + ').</div>';
+                    } else if (!html.trim()) {
+                        document.getElementById('ajaxModalBody').innerHTML = '<div class="p-3 text-warning">No content returned from server.</div>';
+                    } else {
+                        document.getElementById('ajaxModalBody').innerHTML = html;
+                    }
+                    var modal = new bootstrap.Modal(document.getElementById('ajaxModal'));
+                    modal.show();
+                })
+                .catch(function (err) { console.error('Failed to load content', err); alert('Failed to load content. See console for details.'); });
         }
         // Intercept form submits inside the ajax modal and post via fetch
         document.addEventListener('submit', function (e) {
@@ -214,12 +255,15 @@
             var href = btn.getAttribute('href');
             if (!href) return;
             var modalEl = document.getElementById('ajaxModal');
-            var modalInstance = bootstrap.Modal.getInstance(modalEl);
-            if (modalInstance) {
-                e.preventDefault();
-                modalInstance.hide();
-                // slight delay to allow modal backdrop to remove
-                setTimeout(function () { window.location.href = href; }, 150);
+            // Only intercept when the modal is currently shown (has .show)
+            if (modalEl && modalEl.classList.contains('show')) {
+                var modalInstance = bootstrap.Modal.getInstance(modalEl);
+                if (modalInstance) {
+                    e.preventDefault();
+                    modalInstance.hide();
+                    // slight delay to allow modal backdrop to remove
+                    setTimeout(function () { window.location.href = href; }, 150);
+                }
             }
             // otherwise let the link behave normally
         });
