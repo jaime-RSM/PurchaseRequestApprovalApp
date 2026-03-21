@@ -42,8 +42,15 @@
         <td class="text-end">@pr.TotalAmount.ToString("C")</td>
         <td class="text-end">
             <a class="btn btn-sm btn-outline-secondary me-1 open-modal" href="#" data-url="@Url.Action("DetailsModal","PurchaseRequests", new { id = pr.Id })">Details</a>
-            <a class="btn btn-sm btn-outline-primary me-1 open-modal" href="#" data-url="@Url.Action("EditModal","PurchaseRequests", new { id = pr.Id })">Edit</a>
-            <a class="btn btn-sm btn-outline-danger open-modal" href="#" data-url="@Url.Action("DeleteModal","PurchaseRequests", new { id = pr.Id })">Delete</a>
+            @if (pr.Status != PurchaseRequestApprovalApp.Models.PurchaseRequestStatus.Approved && pr.Status != PurchaseRequestApprovalApp.Models.PurchaseRequestStatus.Received && pr.Status != PurchaseRequestApprovalApp.Models.PurchaseRequestStatus.Rejected)
+            {
+                <a class="btn btn-sm btn-outline-primary me-1 open-modal" href="#" data-url="@Url.Action("EditModal","PurchaseRequests", new { id = pr.Id })">Edit</a>
+            }
+
+            @{
+                var canReject = pr.Status != PurchaseRequestApprovalApp.Models.PurchaseRequestStatus.Rejected;
+            }
+            <a class="btn btn-sm btn-outline-danger @(canReject ? "open-modal" : "disabled")" href="#" @(canReject ? $"data-url=\"{Url.Action("DeleteModal","PurchaseRequests", new { id = pr.Id })}\" onclick=\"openModal(this);return false;\"" : "aria-disabled=\"true\" tabindex=\"-1\"")>Reject</a>
         </td>
     </tr>
 }

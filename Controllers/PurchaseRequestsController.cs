@@ -167,8 +167,8 @@ namespace PurchaseRequestApprovalApp.Controllers
             if (id == null) return NotFound();
             var pr = await _db.PurchaseRequests.Include(p => p.LineItems).FirstOrDefaultAsync(p => p.Id == id.Value);
             if (pr == null) return NotFound();
-            // prevent editing header/lines for Approved or Received
-            if (pr.Status == PurchaseRequestStatus.Approved || pr.Status == PurchaseRequestStatus.Received)
+            // prevent editing header/lines for Approved, Received, or Rejected
+            if (pr.Status == PurchaseRequestStatus.Approved || pr.Status == PurchaseRequestStatus.Received || pr.Status == PurchaseRequestStatus.Rejected)
             {
                 TempData["Error"] = "Approved or received requests cannot be edited.";
                 return RedirectToAction(nameof(Details), new { id = pr.Id });
@@ -193,6 +193,15 @@ namespace PurchaseRequestApprovalApp.Controllers
         public async Task<IActionResult> Edit(int id, PurchaseRequest purchaseRequest)
         {
             if (id != purchaseRequest.Id) return BadRequest();
+
+            var existingCheck = await _db.PurchaseRequests.AsNoTracking().FirstOrDefaultAsync(p => p.Id == id);
+            if (existingCheck == null) return NotFound();
+            if (existingCheck.Status == PurchaseRequestStatus.Approved || existingCheck.Status == PurchaseRequestStatus.Received || existingCheck.Status == PurchaseRequestStatus.Rejected)
+            {
+                TempData["Error"] = "This request cannot be edited in its current state.";
+                return RedirectToAction(nameof(Details), new { id });
+            }
+
             if (!ModelState.IsValid) return View(purchaseRequest);
 
             var existing = await _db.PurchaseRequests.Include(p => p.LineItems).FirstOrDefaultAsync(p => p.Id == id);
@@ -241,13 +250,46 @@ namespace PurchaseRequestApprovalApp.Controllers
         [ValidateAntiForgeryToken]
         public async Task<IActionResult> DeleteConfirmed(int id)
         {
+            _logger.LogInformation("DeleteConfirmed called for Id={Id}", id);
             var pr = await _db.PurchaseRequests.Include(p => p.LineItems).FirstOrDefaultAsync(p => p.Id == id);
-            if (pr == null) return NotFound();
+            if (pr == null)
+            {
+                _logger.LogWarning("DeleteConfirmed: PurchaseRequest {Id} not found", id);
+                return NotFound();
+            }
 
-            // soft-delete: mark as Rejected (or use another final status)
+            var before = pr.Status;
+            if (pr.Status != PurchaseRequestStatus.Submitted)
+            {
+                _logger.LogWarning("PurchaseRequest {Id} cannot be rejected from state {Status}", id, pr.Status);
+                TempData["Error"] = "Purchase request cannot be rejected from its current state.";
+
+                var xreqErr = Request.Headers.ContainsKey("X-Requested-With") ? Request.Headers["X-Requested-With"].ToString() : string.Empty;
+                var acceptErr = Request.Headers.ContainsKey("Accept") ? Request.Headers["Accept"].ToString() : string.Empty;
+                var isAjaxErr = string.Equals(xreqErr, "XMLHttpRequest", StringComparison.OrdinalIgnoreCase)
+                             || (!string.IsNullOrEmpty(acceptErr) && acceptErr.Contains("application/json"));
+                if (isAjaxErr)
+                {
+                    return Json(new { success = false, error = "Cannot reject request in its current state." });
+                }
+                return RedirectToAction(nameof(Details), new { id });
+            }
+
             pr.Status = PurchaseRequestStatus.Rejected;
             await _db.SaveChangesAsync();
+            _logger.LogInformation("PurchaseRequest {Id} status changed from {Before} to {After}", id, before, pr.Status);
             TempData["Message"] = "Purchase request marked as Rejected (soft-deleted).";
+
+            var xreq = Request.Headers.ContainsKey("X-Requested-With") ? Request.Headers["X-Requested-With"].ToString() : string.Empty;
+            var accept = Request.Headers.ContainsKey("Accept") ? Request.Headers["Accept"].ToString() : string.Empty;
+            var isAjax = string.Equals(xreq, "XMLHttpRequest", StringComparison.OrdinalIgnoreCase)
+                         || (!string.IsNullOrEmpty(accept) && accept.Contains("application/json"));
+
+            if (isAjax)
+            {
+                return Json(new { success = true, id = id });
+            }
+
             return RedirectToAction(nameof(Index));
         }
 

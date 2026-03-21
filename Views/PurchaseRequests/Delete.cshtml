@@ -4,7 +4,7 @@
     Layout = "~/Views/Shared/_Layout.cshtml";
 }
 
-<h2>Delete Purchase Request</h2>
+<h2>Reject Purchase Request</h2>
 
 <div class="mb-3">
     <div><strong>Request #:</strong> @Model.RequestNumber</div>
@@ -18,7 +18,7 @@
 <form asp-action="Delete" method="post">
     @Html.AntiForgeryToken()
     <input type="hidden" asp-for="Id" />
-    <p>Are you sure you want to delete this purchase request?</p>
-    <button type="submit" class="btn btn-danger">Delete</button>
+    <p>Are you sure you want to mark this purchase request as Rejected (soft-delete)?</p>
+    <button type="submit" class="btn btn-danger">Yes, Mark Rejected</button>
     <a class="btn btn-secondary" asp-action="Index">Cancel</a>
 </form>
